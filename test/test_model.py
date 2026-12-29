@@ -5,7 +5,7 @@ from pp.model import MessageType, Player, RoundTimerSettings
 
 class TestMessageType:
     def test_is_admin_message(self):
-        admin_message_types = [MessageType.RESET, MessageType.REVEAL]
+        admin_message_types = [MessageType.RESET, MessageType.REVEAL, MessageType.SETTIMER]
         for msg_type in admin_message_types:
             assert MessageType.is_admin_message(msg_type) is True
 

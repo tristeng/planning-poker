@@ -8,6 +8,7 @@ from pp.model import (
     Game,
     Player,
     GameState,
+    GameStateMessage,
     GenericMessage,
     MessageType,
     PlayerState,
@@ -325,6 +326,59 @@ class TestServer:
             assert votes_msg.payload[str(alice.id)] == 3
             assert str(bob.id) in votes_msg.payload
             assert votes_msg.payload[str(bob.id)] == 5
+
+    def test_websocket_set_timer(self, client: TestClient, game: Game, alice: Player, bob: Player):
+        with (
+            client.websocket_connect(f"/api/ws/{alice.id}/{game.code}") as alice_ws,
+            client.websocket_connect(f"/api/ws/{bob.id}/{game.code}") as bob_ws,
+        ):
+            self._assert_upon_join(alice_ws, bob_ws, alice, bob)
+            timer = RoundTimerSettings(maximum=10, warning=8)
+            alice_ws.send_json({"type": "SETTIMER", "payload": timer.model_dump()})
+            for ws in (alice_ws, bob_ws):
+                msg = GameStateMessage.model_validate(ws.receive_json())
+                assert msg.type == MessageType.STATE
+                assert msg.payload.game.game_settings.round_timer_settings == timer
+                assert msg.payload.round_state == RoundState.INIT
+
+            # Changing the next round's timer must not clear a revealed vote or start a round.
+            session = GAME_SESSIONS[game.code]
+            session.round_state = RoundState.REVEALED
+            session.players[bob.id].vote = 3
+            alice_ws.send_json({"type": "SETTIMER", "payload": None})
+            for ws in (alice_ws, bob_ws):
+                msg = GameStateMessage.model_validate(ws.receive_json())
+                assert msg.type == MessageType.STATE
+                assert msg.payload.game.game_settings.round_timer_settings is None
+                assert msg.payload.round_state == RoundState.REVEALED
+                assert msg.payload.player_states[str(bob.id)].has_voted
+            assert session.players[bob.id].vote == 3
+
+    @pytest.mark.parametrize(
+        ("admin", "state", "warning"),
+        [
+            (False, RoundState.INIT, 3),
+            (True, RoundState.VOTING, 3),
+            (True, RoundState.INIT, 5),
+        ],
+    )
+    def test_websocket_ignores_invalid_timer_changes(
+        self, client: TestClient, game: Game, alice: Player, bob: Player, admin: bool, state: RoundState, warning: int
+    ):
+        with (
+            client.websocket_connect(f"/api/ws/{alice.id}/{game.code}") as alice_ws,
+            client.websocket_connect(f"/api/ws/{bob.id}/{game.code}") as bob_ws,
+        ):
+            self._assert_upon_join(alice_ws, bob_ws, alice, bob)
+            GAME_SESSIONS[game.code].round_state = state
+            sender = alice_ws if admin else bob_ws
+            sender.send_json({"type": "SETTIMER", "payload": {"maximum": 5, "warning": warning}})
+            # A sync on the same connection ensures the server has processed the request.
+            sender.send_json({"type": "SYNC", "payload": None})
+            msg = GameStateMessage.model_validate(sender.receive_json())
+            assert msg.type == MessageType.STATE
+            assert msg.payload.game.game_settings.round_timer_settings is None
+            assert msg.payload.round_state == state
 
     def test_websocket_reset(self, client: TestClient, game: Game, alice: Player, bob: Player):
         with (

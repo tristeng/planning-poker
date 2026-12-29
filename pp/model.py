@@ -81,6 +81,7 @@ class MessageType(str, enum.Enum):
     # admin-only messages, in addition to above
     RESET = "RESET"  # resets the game - everyone's votes are cleared, in preparation for the next story
     REVEAL = "REVEAL"  # reveals all the cards
+    SETTIMER = "SETTIMER"  # configure or disable the timer between rounds
 
     # server messages to a single client
     STATE = "STATE"  # sends out the current game state - useful if the client becomes out-of-sync or has just joined
@@ -95,7 +96,7 @@ class MessageType(str, enum.Enum):
 
     @staticmethod
     def is_admin_message(msg_type: "MessageType") -> bool:
-        return msg_type in [MessageType.RESET, MessageType.REVEAL]
+        return msg_type in [MessageType.RESET, MessageType.REVEAL, MessageType.SETTIMER]
 
 
 class RoundState(str, enum.Enum):
@@ -145,3 +146,4 @@ SubmitVoteMessage = GenericMessage[float]  # a vote submission from a player
 VoteDataMessage = GenericMessage[dict[str, float | None]]  # reveals the votes to all other players
 GameStateMessage = GenericMessage[GameState]  # a message sent to clients to sync the game state from the server
 ResetMessage = GenericMessage[AnyHttpUrl | None]  # a message to indicate the game should be reset
+SetTimerMessage = GenericMessage[RoundTimerSettings | None]  # null disables the timer

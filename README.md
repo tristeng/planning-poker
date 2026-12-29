@@ -28,6 +28,19 @@ The round state machine is as follows:
 The round moves from `INIT` to `VOTING` when the admin starts the round. The round moves from `VOTING` to `REVEALED`
 when the admin reveals the votes. The round moves from `REVEALED` to `VOTING` when the admin starts a new round.
 
+### Changing the round timer
+
+The admin can send a `SETTIMER` WebSocket message before the first round (`INIT`) or after votes are revealed
+(`REVEALED`). For example, to set a ten-minute timer with a warning after eight minutes, send
+
+```json
+{"type": "SETTIMER", "payload": {"maximum": 10, "warning": 8}}
+```
+
+The payload uses the same timer settings as game creation. Send `null` as the payload to disable the timer.
+The server broadcasts the updated `STATE` to everyone without starting a round or clearing votes. It ignores
+changes during `VOTING`, invalid settings and requests from other players.
+
 ### Decks
 At the moment, decks are defined in a JSON file in the `conf` directory. The default deck is the Fibonacci sequence
 The default deck is always available, but additional decks can be defined in the `conf/decks.json` file. The file 
