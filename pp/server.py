@@ -22,6 +22,7 @@ from pp.model import (
     GameStateMessage,
     PlayerStateMessage,
     ResetMessage,
+    SetTimerMessage,
     RoundState,
 )
 from pp.session import GameSession
@@ -178,6 +179,14 @@ async def websocket_endpoint(websocket: WebSocket, player_id: UUID, code: str = 
 
                 if MessageType.is_admin_message(msg.type):
                     if session.is_admin(player):
+                        if msg.type == MessageType.SETTIMER and session.round_state in (
+                            RoundState.INIT,
+                            RoundState.REVEALED,
+                        ):
+                            msg = SetTimerMessage.model_validate(data)
+                            session.game.game_settings.round_timer_settings = msg.payload
+                            await session.broadcast(GameStateMessage(type=MessageType.STATE, payload=session.state))
+
                         if msg.type == MessageType.RESET:
                             # admin may have passed along the link for the next round, so parse it out
                             msg = ResetMessage.model_validate(data)
